@@ -1,0 +1,29 @@
+name: Dump game names
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Download game and list its classes
+        run: |
+          curl -sSL -o client.jar https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar
+          unzip -Z1 client.jar | grep '^net/minecraft/.*\.class$' | grep -v 'module-info' | sed 's/\.class$//' | tr '/' '.' | sort > classes.txt
+          wc -l classes.txt
+          mkdir out
+          split -l 400 classes.txt chunk_
+          for f in chunk_*; do
+            javap -p -cp client.jar $(cat $f) >> out/names.txt 2>/dev/null || true
+          done
+          ls -la out
+          xz -9 -T0 out/names.txt
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-names
+          path: out/names.txt.xz
