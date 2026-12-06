@@ -1,4 +1,4 @@
-name: Dump game names
+name: Dump game names 2
 on:
   push:
   workflow_dispatch:
@@ -10,20 +10,27 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      - name: Download game and list its classes
+      - name: Dump Fabric API and the game's drawing library
         run: |
           curl -sSL -o client.jar https://piston-data.mojang.com/v1/objects/e877b6a07acd633fb3bb475002175cec036e7b87/client.jar
-          unzip -Z1 client.jar | grep '^net/minecraft/.*\.class$' | grep -v 'module-info' | sed 's/\.class$//' | tr '/' '.' | sort > classes.txt
-          wc -l classes.txt
-          mkdir out
-          split -l 400 classes.txt chunk_
-          for f in chunk_*; do
-            javap -p -cp client.jar $(cat $f) >> out/names.txt 2>/dev/null || true
-          done
+          curl -sSL -o fapi.jar "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.156.0%2B26.3/fabric-api-0.156.0%2B26.3.jar"
+          ls -la client.jar fapi.jar
+          mkdir -p fa out
+          cd fa && unzip -q -o ../fapi.jar && cd ..
+          mkdir -p all && for j in fa/META-INF/jars/*.jar; do (cd all && unzip -q -o ../$j); done
+          (cd all && find net/fabricmc/fabric/api -name '*.class' | sed 's/\.class$//' | tr '/' '.' | sort) > fclasses.txt
+          wc -l fclasses.txt
+          split -l 300 fclasses.txt fchunk_
+          for f in fchunk_*; do javap -p -cp all $(cat $f) >> out/fabric.txt 2>/dev/null || true; done
+          unzip -Z1 client.jar | grep -E '^com/mojang/(blaze3d|renderpearl)/.*\.class$' | sed 's/\.class$//' | tr '/' '.' | sort > mclasses.txt
+          wc -l mclasses.txt
+          split -l 300 mclasses.txt mchunk_
+          for f in mchunk_*; do javap -p -cp client.jar $(cat $f) >> out/mojang.txt 2>/dev/null || true; done
           ls -la out
-          xz -9 -T0 out/names.txt
+          cat out/fabric.txt out/mojang.txt > out/names2.txt
+          xz -9 -T0 out/names2.txt
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: game-names
-          path: out/names.txt.xz
+          name: game-names-2
+          path: out/names2.txt.xz
